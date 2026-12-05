@@ -1,0 +1,2066 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa Interactivo del Edificio — PW BPM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    .seat-dragging {
+      opacity: 0.45;
+      transform: scale(0.95);
+    }
+    .seat-drag-over {
+      outline: 2px dashed #0284c7 !important;
+      outline-offset: -2px;
+      background-color: #e0f2fe !important;
+    }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+    }
+    #login-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      background:
+        radial-gradient(circle at top right, rgba(14, 165, 233, 0.28), transparent 38%),
+        linear-gradient(145deg, #020617 0%, #0f172a 58%, #082f49 100%);
+    }
+    #login-overlay.hidden {
+      display: none;
+    }
+    .login-card {
+      width: min(31rem, 100%);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 1.25rem;
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 24px 80px rgba(2, 6, 23, 0.42);
+    }
+    .login-logo {
+      height: 58px;
+      width: auto;
+      object-fit: contain;
+    }
+    .login-banner {
+      overflow: hidden;
+      white-space: nowrap;
+      border-top: 1px solid #e2e8f0;
+      border-bottom: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .login-banner-track {
+      display: inline-flex;
+      min-width: max-content;
+      animation: login-marquee 22s linear infinite;
+    }
+    .login-banner-track span {
+      padding: 0.65rem 2.5rem;
+      color: #0369a1;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+    @keyframes login-marquee {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .login-banner-track {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
+
+  <div id="login-overlay" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="login-card">
+      <div class="px-6 pt-5 pb-4">
+        <div class="flex items-center justify-center gap-3">
+          <img src="./assets/logo-bpm.png" alt="BPM" class="login-logo" />
+        </div>
+        <div class="mt-4 text-center">
+          <span class="inline-flex rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-sky-700">
+            Acceso privado
+          </span>
+          <h1 id="login-title" class="mt-3 text-xl font-black text-slate-950">Mapa de Pisos — PW BPM</h1>
+          <p class="mt-1 text-sm text-slate-500">Ingresa la contraseña para continuar</p>
+        </div>
+        <form id="login-form" class="mt-5" onsubmit="unlockApplication(event)">
+          <label for="login-password" class="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600">
+            Contraseña
+          </label>
+          <input
+            id="login-password"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Escribe la contraseña"
+            class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15"
+          />
+          <p id="login-error" class="mt-2 hidden text-xs font-bold text-rose-600">Contraseña incorrecta.</p>
+          <button type="submit" class="mt-4 w-full rounded-xl bg-slate-950 px-4 py-3 text-sm font-black text-white transition hover:bg-sky-700">
+            Ingresar al mapa
+          </button>
+        </form>
+      </div>
+      <div class="login-banner" aria-label="BPM">
+        <div class="login-banner-track">
+          <span>Experiencias colaborativas entre ustedes y sus clientes</span>
+          <span>Tu aliado estratégico</span>
+          <span>Un ecosistema de experiencias colaborativas que entiende, acompaña y transforma</span>
+          <span>Experiencias colaborativas entre ustedes y sus clientes</span>
+          <span>Tu aliado estratégico</span>
+          <span>Un ecosistema de experiencias colaborativas que entiende, acompaña y transforma</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENCABEZADO EJECUTIVO -->
+  <header class="sticky top-0 z-30 bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-white shadow-md border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0">
+            <i class="ph-bold ph-buildings text-lg text-sky-300"></i>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <h1 class="text-base sm:text-lg font-black tracking-tight text-white leading-tight">
+                Mapa Interactivo del Edificio — PW BPM
+              </h1>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/30">
+                PW BPM
+              </span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+                <i class="ph-fill ph-floppy-disk"></i> Auto-guardado
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Acciones Principales -->
+        <div class="flex flex-wrap items-center gap-1.5 no-print">
+          <button onclick="openSmartAssignModal()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-violet-600 hover:bg-violet-500 text-white transition shadow-xs cursor-pointer">
+            <i class="ph-bold ph-sparkle"></i> Sugerir Puestos
+          </button>
+          <button onclick="exportFloorExcel()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-xs cursor-pointer">
+            <i class="ph-bold ph-file-xls"></i> Exportar Excel
+          </button>
+          <input id="floor-excel-import" type="file" accept=".xlsx,.xls" onchange="handleFloorExcelImport(event)" class="hidden" />
+          <button onclick="document.getElementById('floor-excel-import').click()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold bg-sky-500 hover:bg-sky-400 text-slate-950 transition shadow-xs cursor-pointer">
+            <i class="ph-bold ph-upload-simple"></i> Importar Excel
+          </button>
+          <button onclick="openResetConfirm()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 transition cursor-pointer">
+            <i class="ph-bold ph-arrow-counter-clockwise"></i> Limpiar
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs GLOBALES COMPACTOS -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 mt-2 pt-2 border-t border-white/10">
+        <div class="bg-white/10 rounded-lg px-2.5 py-1.5 border border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase text-slate-300 truncate">Capacidad</span>
+          <span id="kpi-total" class="text-sm font-black text-white">0</span>
+        </div>
+        <div class="bg-white/10 rounded-lg px-2.5 py-1.5 border border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase text-emerald-300 truncate">Ocupados</span>
+          <span id="kpi-ocupados" class="text-sm font-black text-emerald-300">0</span>
+        </div>
+        <div class="bg-white/10 rounded-lg px-2.5 py-1.5 border border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase text-sky-300 truncate">Compartidos</span>
+          <span id="kpi-compartidos" class="text-sm font-black text-sky-300">0</span>
+        </div>
+        <div class="bg-white/10 rounded-lg px-2.5 py-1.5 border border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase text-slate-200 truncate">Libres</span>
+          <span id="kpi-libres" class="text-sm font-black text-white">0</span>
+        </div>
+        <div class="bg-white/10 rounded-lg px-2.5 py-1.5 border border-white/10 flex items-center justify-between gap-2">
+          <span class="text-[10px] font-semibold uppercase text-amber-300 truncate">Novedad</span>
+          <span id="kpi-novedad" class="text-sm font-black text-amber-300">0</span>
+        </div>
+        <div class="bg-white/10 rounded-lg px-2.5 py-1.5 border border-white/10 flex flex-col justify-center">
+          <div class="flex items-center justify-between leading-none">
+            <span class="text-[10px] font-semibold uppercase text-sky-200">Ocupación</span>
+            <span id="kpi-pct" class="text-xs font-black text-white">0%</span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full h-1.5 mt-1 overflow-hidden">
+            <div id="kpi-bar" class="bg-gradient-to-r from-emerald-400 to-sky-400 h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- BARRA DE PISOS Y FILTROS -->
+  <section class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-2 no-print">
+    <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <!-- Botones de Pisos ordenados del 1 al 4 -->
+      <div id="floor-tabs" class="flex flex-wrap items-center gap-1.5"></div>
+
+      <!-- Filtros -->
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="status-filter" onchange="renderFloorPlan()" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+          <option value="all">Todos los Estados</option>
+          <option value="disponible">Libres (En blanco)</option>
+          <option value="ocupado">Ocupados (1 campaña)</option>
+          <option value="compartido">Puesto Compartido (2 campañas)</option>
+          <option value="supervisor">Supervisor</option>
+          <option value="novedad">Novedad de puesto</option>
+        </select>
+
+        <select id="campaign-filter" onchange="renderFloorPlan()" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+          <option value="all">Todas las Campañas (0)</option>
+        </select>
+
+        <div class="relative flex-1 sm:flex-initial">
+          <i class="ph-bold ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+          <input id="search-input" type="text" oninput="renderFloorPlan()" placeholder="Buscar # puesto o campaña..." class="w-full sm:w-52 pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+      </div>
+    </div>
+
+    <!-- GRÁFICO COMPACTO DE OCUPACIÓN POR CAMPAÑA -->
+    <div id="campaign-chart-card" class="mt-3 bg-white rounded-2xl shadow-xs border border-slate-200 p-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
+            <i class="ph-bold ph-chart-bar text-sm"></i>
+          </div>
+          <div>
+            <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Ocupación por Campaña</h2>
+            <p class="text-[11px] text-slate-500">Conteo en tiempo real de puestos ocupados y compartidos por campaña</p>
+          </div>
+        </div>
+        <span id="campaign-chart-summary" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+          0 campañas activas
+        </span>
+      </div>
+      <div id="campaign-chart-bars" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <!-- Renderizado dinámico -->
+      </div>
+    </div>
+  </section>
+
+  <!-- PLANO INTERACTIVO DEL PISO SELECCIONADO -->
+  <main id="zones-container" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1">
+    <!-- Renderizado dinámico -->
+  </main>
+
+  <!-- MODAL DE ASIGNACIÓN DE PUESTO / SUPERVISOR / PUESTO COMPARTIDO -->
+  <div id="seat-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 id="modal-seat-title" class="text-lg font-black text-slate-900">Puesto #100</h3>
+          <p id="modal-seat-subtitle" class="text-xs text-slate-500">Piso 2 • PC Operativo</p>
+        </div>
+        <button onclick="closeSeatModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Estado / Asignación</label>
+        <select id="modal-seat-status" onchange="toggleSeatModalFields()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+          <option value="disponible">Libre (En blanco)</option>
+          <option value="ocupado">Ocupado (1 Campaña)</option>
+          <option value="compartido">Puesto Compartido (2 Campañas / Turnos)</option>
+          <option value="supervisor">Supervisor (Borra el número)</option>
+          <option value="novedad">Novedad de puesto</option>
+        </select>
+      </div>
+
+      <!-- Bloque Campaña 1 -->
+      <div id="modal-campaign-block" class="space-y-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+        <div>
+          <label id="modal-campaign-label" class="block text-xs font-bold text-slate-700 mb-1">Campaña / Proyecto</label>
+          <input id="modal-seat-campaign" type="text" placeholder="Ej. Prosperidad Social, Claro, Ventas..." class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">Color Identificador</label>
+          <input id="modal-seat-color" type="hidden" value="green" />
+          <div id="modal-color-picker" class="grid grid-cols-6 gap-2"></div>
+        </div>
+      </div>
+
+      <!-- Bloque Campaña 2 (Solo para Puesto Compartido) -->
+      <div id="modal-shared-block" class="hidden space-y-3 p-3.5 rounded-xl bg-sky-50/70 border border-sky-200">
+        <div>
+          <label class="block text-xs font-bold text-sky-900 mb-1">Campaña / Turno 2 (Puesto Compartido)</label>
+          <input id="modal-seat-campaign-2" type="text" placeholder="Ej. Campaña Turno PM / Apoyo..." class="w-full rounded-xl border border-sky-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-sky-900 mb-1.5">Color Turno 2</label>
+          <input id="modal-seat-color-2" type="hidden" value="sky" />
+          <div id="modal-color-picker-2" class="grid grid-cols-6 gap-2"></div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-200">
+        <button type="button" onclick="clearSeatModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer">
+          Liberar (Dejar en blanco)
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeSeatModal()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
+            Cancelar
+          </button>
+          <button type="button" onclick="saveSeatModal()" class="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-slate-900 hover:bg-slate-800 transition cursor-pointer">
+            Guardar Asignación
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE SUGERENCIA INTELIGENTE DE PUESTOS JUNTOS -->
+  <div id="smart-assign-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h3 class="text-lg font-black text-slate-900 flex items-center gap-2">
+            <i class="ph-bold ph-sparkle text-violet-600"></i> Sugerir Puestos Juntos
+          </h3>
+          <p class="text-xs text-slate-500">Busca bloques contiguos disponibles en los pisos operativos (Pisos 2, 3 y 4).</p>
+        </div>
+        <button onclick="closeSmartAssignModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+          <i class="ph-bold ph-x text-lg"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Campaña a Ubicar</label>
+          <input id="smart-campaign-name" type="text" oninput="computeSmartSuggestions()" placeholder="Ej. Nueva Campaña..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Cantidad de Puestos</label>
+          <input id="smart-seat-count" type="number" min="1" max="80" value="6" oninput="computeSmartSuggestions()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Color de Campaña</label>
+          <select id="smart-campaign-color" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
+            <option value="green">Verde Operación</option>
+            <option value="sky">Azul Cielo</option>
+            <option value="amber">Ámbar / Dorado</option>
+            <option value="violet">Violeta</option>
+            <option value="rose">Coral / Rosa</option>
+            <option value="teal">Turquesa</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Filtrar por Piso</label>
+          <select id="smart-floor-pref" onchange="computeSmartSuggestions()" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold bg-white">
+            <option value="all">Todos los Pisos Operativos</option>
+            <option value="piso-2">Piso 2 — Plano Principal</option>
+            <option value="piso-2-cerr">Piso 2 — Cerramiento</option>
+            <option value="piso-3">Piso 3 — Plano Operativo</option>
+            <option value="piso-4">Piso 4 — Plano Operativo</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="smart-suggestions-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-200">
+        <button type="button" onclick="closeSmartAssignModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMACIÓN LIMPIAR TODO -->
+  <div id="reset-confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <h3 class="text-base font-black text-slate-900">¿Restaurar todos los puestos a estado libre?</h3>
+      <p class="text-xs text-slate-600 leading-relaxed">Se limpiarán todas las campañas, puestos compartidos y asignaciones de supervisor guardadas en este navegador.</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeResetConfirm()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer">Cancelar</button>
+        <button onclick="confirmResetFloorMap()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white hover:bg-rose-500 cursor-pointer">Sí, limpiar todo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl text-xs font-bold border border-white/10">
+    <i class="ph-fill ph-check-circle text-emerald-400 text-base"></i>
+    <span id="toast-message">Actualizado</span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'pw_bpm_building_map_v5';
+
+    const COLOR_PALETTE = [
+      { key: 'green', label: 'Verde Operación', hex: '#92D050', text: '#0F172A' },
+      { key: 'sky', label: 'Azul Cielo', hex: '#7DD3FC', text: '#0F172A' },
+      { key: 'amber', label: 'Dorado', hex: '#FDE047', text: '#0F172A' },
+      { key: 'violet', label: 'Lavanda', hex: '#C4B5FD', text: '#0F172A' },
+      { key: 'rose', label: 'Coral', hex: '#FDA4AF', text: '#0F172A' },
+      { key: 'teal', label: 'Turquesa', hex: '#5EEAD4', text: '#0F172A' }
+    ];
+    const COLOR_MAP = Object.fromEntries(COLOR_PALETTE.map(c => [c.key, c]));
+
+    // Posiciones de Supervisor por piso (al asignar muestran "SUPERVISOR" sin número)
+    const P2_SUPERVISOR_SLOTS = new Set([913]);
+    const P2_CERR_SUPERVISOR_SLOTS = new Set([921]);
+    const P3_SUPERVISOR_SLOTS = new Set([931, 932, 933, 934, 935, 936]);
+    const P4_SUPERVISOR_SLOTS = new Set([258, 373]);
+
+    // Distribución exacta Piso 2 Plano Principal (según plano)
+    const P2_LAYOUT = {
+      topRow: [100, 101, 102, 103, 104, 106],
+      col1: [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
+      col2SupTop: 913,
+      col2Left: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39],
+      col2Right: [59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40],
+      col3Left: [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79],
+      col3Right: [99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 86, 85, 84, 83, 82, 81, 80],
+      col4: [107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124]
+    };
+
+    // Distribución exacta Piso 2 Cerramiento (374 - 413)
+    const P2_CERR_LAYOUT = {
+      col1: [405, 406, 407, 408],
+      col1SupBottom: 921,
+      bottomRow: [409, 410, 411, 412, 413],
+      col2Left: [374, 375, 376, 377, 378],
+      col2Right: [383, 382, 381, 380, 379],
+      col3Left: [384, 385, 386, 387, 388, 389],
+      col3Right: [396, 395, 394, 393, 392, 391],
+      col3Extra: 390,
+      col4: [397, 398, 399, 400, 401, 402, 403, 404]
+    };
+
+    // Distribución exacta Piso 3 (125 - 214 + 6 posiciones de Supervisor)
+    const P3_LAYOUT = {
+      col1SupTop: 931,
+      col1: [125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136],
+      col1SupBottom: 932,
+      col2SupTop: 934,
+      col2Left: [149, 148, 147, 146, 145, 144, 143, 142, 141, 140, 139, 138, 137],
+      col2Right: [151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163],
+      col3SupTop: 935,
+      col3Left: [176, 175, 174, 173, 172, 171, 170, 169, 168, 167, 166, 165, 164],
+      col3Right: [178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190],
+      col4SupTop: 936,
+      col4: [203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214],
+      col4SupBottom: 933
+    };
+
+    // Distribución exacta Piso 4 (258 - 373)
+    const P4_LAYOUT = {
+      windowRow: [345, 346, 347, 348, 349, 350, 351, 352, 353, 354],
+      col1: [272, 271, 269, 268, 267, 266, 265, 264, 263, 262, 261, 260, 259, 258],
+      col2Left: [273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287],
+      col2Right: [303, 302, 301, 300, 299, 298, 297, 296, 295, 294, 293, 292, 291, 290, 289],
+      col2BottomSeat: 288,
+      col3Left: [305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324],
+      col3Right: [344, 343, 342, 341, 340, 339, 338, 337, 336, 335, 334, 333, 332, 331, 330, 329, 328, 327, 326, 325],
+      col4: [355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373]
+    };
+
+    function createInitialBuildingData() {
+      const floors = [
+        { id: 'piso-1', name: 'Piso 1 — Áreas Administrativas & Salas', layoutType: 'piso1' },
+        { id: 'piso-2', name: 'Piso 2 — Plano Principal', layoutType: 'piso2' },
+        { id: 'piso-2-cerr', name: 'Piso 2 — Cerramiento', layoutType: 'piso2_cerr' },
+        { id: 'piso-3', name: 'Piso 3 — Plano Operativo', layoutType: 'piso3' },
+        { id: 'piso-4', name: 'Piso 4 — Plano Operativo & Ventana', layoutType: 'piso4' }
+      ];
+
+      const seats = [];
+      const addSeats = (floorId, prefix, nums, supSet) => {
+        nums.forEach(num => {
+          const isSupSlot = supSet.has(num);
+          seats.push({
+            id: `${prefix}-${num}`,
+            floorId,
+            slotNumber: num,
+            code: String(num),
+            status: 'disponible',
+            campaign: '',
+            colorKey: 'green',
+            campaign2: '',
+            colorKey2: 'sky',
+            equipment: isSupSlot ? 'Posición Supervisor' : 'PC Operativo',
+            isSupervisorSlot: isSupSlot,
+            isAdmin: false,
+            isDuplicate: false
+          });
+        });
+      };
+
+      // PISO 2 PRINCIPAL
+      addSeats('piso-2', 'p2', [
+        ...P2_LAYOUT.topRow,
+        ...P2_LAYOUT.col1,
+        P2_LAYOUT.col2SupTop, ...P2_LAYOUT.col2Left, ...P2_LAYOUT.col2Right,
+        ...P2_LAYOUT.col3Left, ...P2_LAYOUT.col3Right,
+        ...P2_LAYOUT.col4
+      ], P2_SUPERVISOR_SLOTS);
+
+      // PISO 2 CERRAMIENTO
+      addSeats('piso-2-cerr', 'p2c', [
+        ...P2_CERR_LAYOUT.col1, P2_CERR_LAYOUT.col1SupBottom,
+        ...P2_CERR_LAYOUT.bottomRow,
+        ...P2_CERR_LAYOUT.col2Left, ...P2_CERR_LAYOUT.col2Right,
+        ...P2_CERR_LAYOUT.col3Left, ...P2_CERR_LAYOUT.col3Right,
+        P2_CERR_LAYOUT.col3Extra,
+        ...P2_CERR_LAYOUT.col4
+      ], P2_CERR_SUPERVISOR_SLOTS);
+
+      // PISO 3
+      addSeats('piso-3', 'p3', [
+        P3_LAYOUT.col1SupTop, ...P3_LAYOUT.col1, P3_LAYOUT.col1SupBottom,
+        P3_LAYOUT.col2SupTop, ...P3_LAYOUT.col2Left, ...P3_LAYOUT.col2Right,
+        P3_LAYOUT.col3SupTop, ...P3_LAYOUT.col3Left, ...P3_LAYOUT.col3Right,
+        P3_LAYOUT.col4SupTop, ...P3_LAYOUT.col4, P3_LAYOUT.col4SupBottom
+      ], P3_SUPERVISOR_SLOTS);
+
+      // PISO 4
+      addSeats('piso-4', 'p4', [
+        ...P4_LAYOUT.windowRow,
+        ...P4_LAYOUT.col1,
+        ...P4_LAYOUT.col2Left, ...P4_LAYOUT.col2Right,
+        P4_LAYOUT.col2BottomSeat,
+        ...P4_LAYOUT.col3Left, ...P4_LAYOUT.col3Right,
+        ...P4_LAYOUT.col4
+      ], P4_SUPERVISOR_SLOTS);
+
+      return { floors, seats };
+    }
+
+    let buildingData = createInitialBuildingData();
+    let activeFloorId = 'piso-2';
+    let selectedSeatId = null;
+    let draggedSeatId = null;
+
+    function loadBuildingData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.seats)) {
+            const fresh = createInitialBuildingData();
+            const savedMap = new Map(parsed.seats.map(s => [s.id, s]));
+            fresh.seats.forEach(seat => {
+              const prev = savedMap.get(seat.id);
+              if (prev) {
+                seat.status = prev.status || 'disponible';
+                seat.campaign = prev.campaign || '';
+                seat.colorKey = prev.colorKey || 'green';
+                seat.campaign2 = prev.campaign2 || '';
+                seat.colorKey2 = prev.colorKey2 || 'sky';
+              }
+            });
+            buildingData = fresh;
+          }
+        }
+      } catch (e) {
+        console.warn('No se pudo cargar estado guardado:', e);
+      }
+      validateDuplicateSeats();
+    }
+
+    function saveBuildingData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(buildingData));
+      } catch (e) {
+        console.warn('No se pudo guardar localmente:', e);
+      }
+    }
+
+    function validateDuplicateSeats() {
+      const seen = new Map();
+      buildingData.seats.forEach(seat => {
+        seat.isDuplicate = false;
+        if (seat.isAdmin || seat.floorId === 'piso-1' || seat.isSupervisorSlot) return;
+        const code = String(seat.code || '').trim();
+        if (!code) return;
+        if (seen.has(code)) {
+          seat.isDuplicate = true;
+          seen.get(code).isDuplicate = true;
+        } else {
+          seen.set(code, seat);
+        }
+      });
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-message');
+      if (!toast || !msgEl) return;
+      msgEl.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 3200);
+    }
+
+    function updateGlobalStats() {
+      const opSeats = buildingData.seats.filter(s => !s.isAdmin && s.floorId !== 'piso-1' && !s.isSupervisorSlot && !s.isDuplicate);
+      const total = opSeats.length;
+      const ocupados = opSeats.filter(s => s.status === 'ocupado').length;
+      const compartidos = opSeats.filter(s => s.status === 'compartido').length;
+      const libres = opSeats.filter(s => s.status === 'disponible').length;
+      const novedad = opSeats.filter(s => s.status === 'novedad').length;
+      const pct = total > 0 ? Math.round(((ocupados + compartidos) / total) * 100) : 0;
+
+      const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setEl('kpi-total', total);
+      setEl('kpi-ocupados', ocupados);
+      setEl('kpi-compartidos', compartidos);
+      setEl('kpi-libres', libres);
+      setEl('kpi-novedad', novedad);
+      setEl('kpi-pct', `${pct}%`);
+      const bar = document.getElementById('kpi-bar');
+      if (bar) bar.style.width = `${pct}%`;
+
+      renderCampaignChart(total);
+    }
+
+    function renderCampaignChart(totalCapacity) {
+      const barsContainer = document.getElementById('campaign-chart-bars');
+      const summaryEl = document.getElementById('campaign-chart-summary');
+      if (!barsContainer || !summaryEl) return;
+
+      const campaignStats = new Map();
+
+      buildingData.seats.forEach(seat => {
+        if (seat.isAdmin || seat.floorId === 'piso-1' || seat.isSupervisorSlot || seat.isDuplicate) return;
+
+        if (seat.status === 'ocupado') {
+          const name = (seat.campaign || 'Sin nombre').trim() || 'Sin nombre';
+          const prev = campaignStats.get(name) || { name, count: 0, sharedCount: 0, colorKey: seat.colorKey || 'green' };
+          prev.count += 1;
+          if (!prev.colorKey && seat.colorKey) prev.colorKey = seat.colorKey;
+          campaignStats.set(name, prev);
+        } else if (seat.status === 'compartido') {
+          const c1 = (seat.campaign || 'Turno 1').trim() || 'Turno 1';
+          const prev1 = campaignStats.get(c1) || { name: c1, count: 0, sharedCount: 0, colorKey: seat.colorKey || 'green' };
+          prev1.count += 1;
+          prev1.sharedCount += 1;
+          campaignStats.set(c1, prev1);
+
+          const c2 = (seat.campaign2 || 'Turno 2').trim() || 'Turno 2';
+          if (c2 !== c1) {
+            const prev2 = campaignStats.get(c2) || { name: c2, count: 0, sharedCount: 0, colorKey: seat.colorKey2 || 'sky' };
+            prev2.count += 1;
+            prev2.sharedCount += 1;
+            campaignStats.set(c2, prev2);
+          }
+        }
+      });
+
+      const sorted = Array.from(campaignStats.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      summaryEl.textContent = `${sorted.length} ${sorted.length === 1 ? 'campaña activa' : 'campañas activas'}`;
+
+      if (sorted.length === 0) {
+        barsContainer.innerHTML = `
+          <div class="col-span-full py-3 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+            Aún no hay puestos asignados a campañas. Haz clic en cualquier puesto del plano o usa <strong>Sugerir Puestos Juntos</strong> para comenzar.
+          </div>
+        `;
+        return;
+      }
+
+      const maxCount = Math.max(...sorted.map(item => item.count), 1);
+
+      barsContainer.innerHTML = sorted.map(item => {
+        const colorObj = COLOR_MAP[item.colorKey] || COLOR_MAP.green;
+        const barWidthPct = Math.max(6, Math.round((item.count / maxCount) * 100));
+        const shareOfTotal = totalCapacity > 0 ? Math.round((item.count / totalCapacity) * 100) : 0;
+
+        return `
+          <div
+            onclick="filterByChartCampaign('${escapeHTML(item.name).replace(/'/g, "\\'")}')"
+            title="Clic para resaltar ${escapeHTML(item.name)} en el plano"
+            class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-sky-300 transition cursor-pointer"
+          >
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-slate-700" style="background-color: ${colorObj.hex};"></span>
+                <span class="text-xs font-extrabold text-slate-800 truncate">${escapeHTML(item.name)}</span>
+              </div>
+              <span class="text-xs font-black text-slate-900 shrink-0">
+                ${item.count} <span class="text-[10px] font-semibold text-slate-500">(${shareOfTotal}%)</span>
+              </span>
+            </div>
+            <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300" style="width: ${barWidthPct}%; background-color: ${colorObj.hex};"></div>
+            </div>
+            ${item.sharedCount > 0 ? `<div class="mt-1 text-[10px] font-semibold text-sky-700">Incluye ${item.sharedCount} ${item.sharedCount === 1 ? 'puesto compartido' : 'puestos compartidos'}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function filterByChartCampaign(campaignName) {
+      const select = document.getElementById('campaign-filter');
+      if (!select) return;
+      select.value = select.value === campaignName ? 'all' : campaignName;
+      renderFloorPlan();
+    }
+
+    function syncCampaignFilters() {
+      const select = document.getElementById('campaign-filter');
+      if (!select) return;
+      const prev = select.value;
+      const camps = new Set();
+      buildingData.seats.forEach(s => {
+        if (s.campaign) camps.add(s.campaign.trim());
+        if (s.status === 'compartido' && s.campaign2) camps.add(s.campaign2.trim());
+      });
+      const sorted = Array.from(camps).filter(Boolean).sort((a, b) => a.localeCompare(b));
+      select.innerHTML = `<option value="all">Todas las Campañas (${sorted.length})</option>` +
+        sorted.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+      if (sorted.includes(prev)) select.value = prev;
+    }
+
+    function renderFloorTabs() {
+      const container = document.getElementById('floor-tabs');
+      if (!container) return;
+      container.innerHTML = buildingData.floors.map(floor => {
+        const isActive = floor.id === activeFloorId;
+        const opSeats = buildingData.seats.filter(s => s.floorId === floor.id && !s.isAdmin && !s.isSupervisorSlot);
+        const badge = floor.id === 'piso-1' ? 'Admin' : `${opSeats.length} puestos`;
+        return `
+          <button
+            onclick="selectFloor('${floor.id}')"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-2 ${isActive ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}"
+          >
+            <span>${escapeHTML(floor.name.split('—')[0].trim())}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full ${isActive ? 'bg-sky-500 text-slate-950' : 'bg-white text-slate-600'}">${badge}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectFloor(floorId) {
+      activeFloorId = floorId;
+      renderFloorTabs();
+      renderFloorPlan();
+    }
+
+    function renderLegendBar() {
+      return `
+        <div class="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-3.5 h-3.5 rounded-xs bg-white border border-slate-800 inline-block"></span> Libre (En blanco)</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-3.5 h-3.5 rounded-xs bg-[#92D050] border border-slate-800 inline-block"></span> Ocupado (1 campaña)</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-3.5 h-3.5 rounded-xs border border-slate-800 inline-block" style="background: linear-gradient(135deg, #92D050 50%, #7DD3FC 50%);"></span> Puesto compartido (2 campañas)</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold"><span class="px-1.5 py-0.2 rounded-xs bg-[#1F4E78] text-white text-[9px] font-extrabold border border-slate-800">SUPERVISOR</span> Rol Supervisor</span>
+            <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-3.5 h-3.5 rounded-xs bg-amber-300 border border-slate-800 inline-block"></span> Novedad de puesto</span>
+          </div>
+          <span class="text-slate-400 font-medium">Clic para asignar • Arrastrar para intercambiar</span>
+        </div>
+      `;
+    }
+
+    function renderEntranceDoor() {
+      return `
+        <div class="mt-5 pt-2 flex justify-center">
+          <div class="inline-flex flex-col items-center gap-1 px-6 py-2 rounded-xl border-2 border-dashed border-slate-400 bg-slate-50 text-slate-700 select-none">
+            <svg class="w-8 h-6 text-slate-900" viewBox="0 0 36 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 21h28" />
+              <path d="M9 21V4h12v17" />
+              <path d="M21 4c4.5 1.8 7 6.2 7 17" stroke-dasharray="2.5 2.5" />
+              <circle cx="18" cy="13" r="1" fill="currentColor" />
+            </svg>
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-800">Puerta / Acceso</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFloorPlan() {
+      const container = document.getElementById('zones-container');
+      if (!container) return;
+
+      const currentFloor = buildingData.floors.find(f => f.id === activeFloorId) || buildingData.floors[0];
+      const statusFilter = document.getElementById('status-filter')?.value || 'all';
+      const campaignFilter = document.getElementById('campaign-filter')?.value || 'all';
+      const searchText = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+
+      const floorSeatMap = new Map();
+      buildingData.seats
+        .filter(s => s.floorId === currentFloor.id)
+        .forEach(s => floorSeatMap.set(s.slotNumber, s));
+
+      const matchesFilters = (seat) => {
+        if (!seat) return true;
+        if (statusFilter !== 'all' && seat.status !== statusFilter) return false;
+        if (campaignFilter !== 'all') {
+          const c1 = (seat.campaign || '').trim();
+          const c2 = seat.status === 'compartido' ? (seat.campaign2 || '').trim() : '';
+          if (c1 !== campaignFilter && c2 !== campaignFilter) return false;
+        }
+        if (searchText) {
+          const hay = `${seat.code} ${seat.campaign} ${seat.campaign2} ${seat.status === 'supervisor' ? 'supervisor' : ''}`.toLowerCase();
+          if (!hay.includes(searchText)) return false;
+        }
+        return true;
+      };
+
+      const renderTopBar = () => {
+        const floorSeats = buildingData.seats.filter(s => s.floorId === currentFloor.id && !s.isAdmin && !s.isSupervisorSlot);
+        const occ = floorSeats.filter(s => s.status === 'ocupado' || s.status === 'compartido').length;
+        const free = floorSeats.filter(s => s.status === 'disponible').length;
+        return `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200">
+            <div>
+              <h2 class="text-base sm:text-lg font-black text-slate-900">${escapeHTML(currentFloor.name)}</h2>
+              <p class="text-xs text-slate-500">Ocupados/Compartidos: <strong class="text-slate-800">${occ}</strong> • Libres: <strong class="text-emerald-700">${free}</strong> • Total puestos: <strong>${floorSeats.length}</strong></p>
+            </div>
+            <span class="text-[11px] font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+              ${currentFloor.id === 'piso-1' ? 'Área Administrativa' : 'Plano Interactivo Operativo'}
+            </span>
+          </div>
+        `;
+      };
+
+      const renderArchCell = (slotNum, heightClass = 'h-6') => {
+        const seat = floorSeatMap.get(slotNum);
+        if (!seat) {
+          return `<div class="${heightClass} border border-slate-300 bg-slate-100"></div>`;
+        }
+
+        const isSupSlot = seat.isSupervisorSlot;
+        const isSupAssigned = seat.status === 'supervisor';
+        const isVisible = matchesFilters(seat);
+        const dimClass = isVisible ? '' : 'opacity-20';
+        const isPureSupPlaceholder = isSupSlot && seat.slotNumber >= 900;
+
+        let bgStyle = 'background-color: #FFFFFF; color: #0F172A;';
+        let mainLabel = isPureSupPlaceholder ? '' : escapeHTML(seat.code);
+        let subCaption = '';
+
+        if (isSupAssigned) {
+          bgStyle = 'background-color: #1F4E78; color: #FFFFFF;';
+          mainLabel = 'SUPERVISOR';
+          subCaption = escapeHTML(seat.campaign || '');
+        } else if (seat.status === 'ocupado') {
+          const c = COLOR_MAP[seat.colorKey] || COLOR_MAP.green;
+          bgStyle = `background-color: ${c.hex}; color: ${c.text};`;
+          subCaption = escapeHTML(seat.campaign || '');
+        } else if (seat.status === 'compartido') {
+          const c1 = COLOR_MAP[seat.colorKey] || COLOR_MAP.green;
+          const c2 = COLOR_MAP[seat.colorKey2] || COLOR_MAP.sky;
+          bgStyle = `background: linear-gradient(135deg, ${c1.hex} 50%, ${c2.hex} 50%); color: #0F172A;`;
+          mainLabel = isPureSupPlaceholder ? '½' : `${escapeHTML(seat.code)} <span class="text-[7px] font-black px-0.5 rounded bg-white/80">½</span>`;
+          const n1 = escapeHTML(seat.campaign || 'T1');
+          const n2 = escapeHTML(seat.campaign2 || 'T2');
+          subCaption = `${n1} / ${n2}`;
+        } else if (seat.status === 'novedad') {
+          bgStyle = 'background-color: #FCD34D; color: #78350F;';
+          subCaption = escapeHTML(seat.campaign || 'NOVEDAD');
+        }
+
+        const titleParts = [
+          isSupAssigned ? 'SUPERVISOR' : (isPureSupPlaceholder ? 'Espacio Supervisor (Libre)' : `Puesto #${seat.code}`),
+          seat.status === 'compartido'
+            ? `Compartido: ${seat.campaign || 'Turno 1'} / ${seat.campaign2 || 'Turno 2'}`
+            : (seat.campaign ? `Campaña: ${seat.campaign}` : 'Libre')
+        ];
+
+        return `
+          <div
+            draggable="true"
+            ondragstart="handleDragStart(event, '${seat.id}')"
+            ondragend="handleDragEnd(event)"
+            ondragover="handleSeatDragOver(event)"
+            ondragleave="handleSeatDragLeave(event)"
+            ondrop="handleSeatDrop(event, '${seat.id}')"
+            onclick="openSeatModal('${seat.id}')"
+            title="${escapeHTML(titleParts.join(' • '))}"
+            style="${bgStyle}"
+            class="${heightClass} px-1 border border-slate-800 flex flex-col items-center justify-center leading-none select-none cursor-pointer hover:brightness-95 transition overflow-hidden ${dimClass}"
+          >
+            <span class="${isSupAssigned ? 'text-[8px] tracking-tight' : 'text-[10px]'} font-extrabold truncate max-w-full">${mainLabel}</span>
+            ${subCaption ? `<span class="text-[7px] font-bold truncate max-w-full ${seat.status === 'compartido' ? 'bg-white/85 px-0.5 rounded-xs text-slate-950' : 'opacity-90'}">${subCaption}</span>` : ''}
+          </div>
+        `;
+      };
+
+      if (currentFloor.layoutType === 'piso1') {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6">
+            ${renderTopBar()}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+              <div class="rounded-2xl border-2 border-slate-800 bg-slate-50 p-5 flex flex-col justify-between min-h-[160px]">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Área Administrativa</span>
+                <h3 class="text-lg font-black text-slate-900">Recepción, Cafetería &amp; Lockers</h3>
+                <p class="text-xs text-slate-600">Zona de ingreso biométrico y bienestar de colaboradores (sin puestos operativos).</p>
+              </div>
+              <div class="rounded-2xl border-2 border-slate-800 bg-sky-50 p-5 flex flex-col justify-between min-h-[160px]">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-sky-700">Formación &amp; Calidad</span>
+                <h3 class="text-lg font-black text-slate-900">Salas de Capacitación 1 y 2</h3>
+                <p class="text-xs text-slate-600">Espacios exclusivos para entrenamiento inicial, certificación y refuerzos operativos.</p>
+              </div>
+              <div class="rounded-2xl border-2 border-slate-800 bg-amber-50 p-5 flex flex-col justify-between min-h-[160px]">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-amber-700">Soporte &amp; Gobierno</span>
+                <h3 class="text-lg font-black text-slate-900">Gerencia, TI, Datacenter &amp; Enfermería</h3>
+                <p class="text-xs text-slate-600">Cuarto técnico de telecomunicaciones, soporte en sitio y oficinas administrativas.</p>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (currentFloor.layoutType === 'piso2') {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 overflow-x-auto">
+            ${renderTopBar()}
+            <div class="min-w-[680px] max-w-4xl mx-auto space-y-3">
+              <!-- Fila superior del fondo (100 - 104, 106) -->
+              <div class="grid grid-cols-6 gap-0 max-w-xl mx-auto">
+                ${P2_LAYOUT.topRow.map(n => renderArchCell(n, 'h-6')).join('')}
+              </div>
+
+              <!-- 4 Columnas principales del Piso 2 -->
+              <div class="grid grid-cols-12 gap-3 items-start">
+                <!-- Columna 1 (19..1) -->
+                <div class="col-span-2 flex flex-col">
+                  ${P2_LAYOUT.col1.map(n => renderArchCell(n, 'h-6')).join('')}
+                </div>
+
+                <!-- Columna 2 (Doble alineada: Supervisor arriba + 20..39 frente a 59..40) -->
+                <div class="col-span-4 flex flex-col">
+                  ${renderArchCell(P2_LAYOUT.col2SupTop, 'h-6')}
+                  <div class="grid grid-cols-2 gap-0">
+                    <div class="flex flex-col">
+                      ${P2_LAYOUT.col2Left.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                    <div class="flex flex-col">
+                      ${P2_LAYOUT.col2Right.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Columna 3 (Doble: 60..79 / 99..80) -->
+                <div class="col-span-4 grid grid-cols-2 gap-0">
+                  <div class="flex flex-col">
+                    ${P2_LAYOUT.col3Left.map(n => renderArchCell(n, 'h-6')).join('')}
+                  </div>
+                  <div class="flex flex-col">
+                    ${P2_LAYOUT.col3Right.map(n => renderArchCell(n, 'h-6')).join('')}
+                  </div>
+                </div>
+
+                <!-- Columna 4 (107..124) -->
+                <div class="col-span-2 flex flex-col">
+                  ${P2_LAYOUT.col4.map(n => renderArchCell(n, 'h-6')).join('')}
+                </div>
+              </div>
+              ${renderEntranceDoor()}
+            </div>
+            ${renderLegendBar()}
+          </div>
+        `;
+        return;
+      }
+
+      if (currentFloor.layoutType === 'piso2_cerr') {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 overflow-x-auto">
+            ${renderTopBar()}
+            <div class="min-w-[660px] max-w-4xl mx-auto grid grid-cols-12 gap-4 items-start">
+              <!-- Columna 1 (405..408 + Supervisor y fila 409..413 abajo) -->
+              <div class="col-span-4 flex flex-col justify-between space-y-5">
+                <div class="w-1/2 flex flex-col">
+                  ${P2_CERR_LAYOUT.col1.map(n => renderArchCell(n, 'h-7')).join('')}
+                  ${renderArchCell(P2_CERR_LAYOUT.col1SupBottom, 'h-7')}
+                </div>
+                <div class="grid grid-cols-5 gap-0">
+                  ${P2_CERR_LAYOUT.bottomRow.map(n => renderArchCell(n, 'h-7')).join('')}
+                </div>
+              </div>
+
+              <!-- Columna 2 (374..378 / 383..379) -->
+              <div class="col-span-3 grid grid-cols-2 gap-0">
+                <div class="flex flex-col">
+                  ${P2_CERR_LAYOUT.col2Left.map(n => renderArchCell(n, 'h-7')).join('')}
+                </div>
+                <div class="flex flex-col">
+                  ${P2_CERR_LAYOUT.col2Right.map(n => renderArchCell(n, 'h-7')).join('')}
+                </div>
+              </div>
+
+              <!-- Columna 3 (384..389 / 396..391 + 390) -->
+              <div class="col-span-3 flex flex-col">
+                <div class="grid grid-cols-2 gap-0">
+                  <div class="flex flex-col">
+                    ${P2_CERR_LAYOUT.col3Left.map(n => renderArchCell(n, 'h-7')).join('')}
+                  </div>
+                  <div class="flex flex-col">
+                    ${P2_CERR_LAYOUT.col3Right.map(n => renderArchCell(n, 'h-7')).join('')}
+                  </div>
+                </div>
+                ${renderArchCell(P2_CERR_LAYOUT.col3Extra, 'h-7')}
+              </div>
+
+              <!-- Columna 4 (397..404) -->
+              <div class="col-span-2 flex flex-col">
+                ${P2_CERR_LAYOUT.col4.map(n => renderArchCell(n, 'h-7')).join('')}
+              </div>
+            </div>
+            ${renderLegendBar()}
+          </div>
+        `;
+        return;
+      }
+
+      if (currentFloor.layoutType === 'piso3') {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 overflow-x-auto">
+            ${renderTopBar()}
+            <div class="min-w-[680px] max-w-4xl mx-auto">
+              <div class="grid grid-cols-12 gap-3 items-start">
+                <!-- Columna 1 (Supervisor + 125..136 + Supervisor) -->
+                <div class="col-span-2 flex flex-col">
+                  ${renderArchCell(P3_LAYOUT.col1SupTop, 'h-6')}
+                  ${P3_LAYOUT.col1.map(n => renderArchCell(n, 'h-6')).join('')}
+                  ${renderArchCell(P3_LAYOUT.col1SupBottom, 'h-6')}
+                </div>
+
+                <!-- Columna 2 (Supervisor + 149..137 / 151..163) -->
+                <div class="col-span-4 flex flex-col">
+                  ${renderArchCell(P3_LAYOUT.col2SupTop, 'h-6')}
+                  <div class="grid grid-cols-2 gap-0">
+                    <div class="flex flex-col">
+                      ${P3_LAYOUT.col2Left.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                    <div class="flex flex-col">
+                      ${P3_LAYOUT.col2Right.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Columna 3 (Supervisor + 176..164 / 178..190) -->
+                <div class="col-span-4 flex flex-col">
+                  ${renderArchCell(P3_LAYOUT.col3SupTop, 'h-6')}
+                  <div class="grid grid-cols-2 gap-0">
+                    <div class="flex flex-col">
+                      ${P3_LAYOUT.col3Left.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                    <div class="flex flex-col">
+                      ${P3_LAYOUT.col3Right.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Columna 4 (Supervisor + 203..214 + Supervisor) -->
+                <div class="col-span-2 flex flex-col">
+                  ${renderArchCell(P3_LAYOUT.col4SupTop, 'h-6')}
+                  ${P3_LAYOUT.col4.map(n => renderArchCell(n, 'h-6')).join('')}
+                  ${renderArchCell(P3_LAYOUT.col4SupBottom, 'h-6')}
+                </div>
+              </div>
+              ${renderEntranceDoor()}
+            </div>
+            ${renderLegendBar()}
+          </div>
+        `;
+        return;
+      }
+
+      if (currentFloor.layoutType === 'piso4') {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 overflow-x-auto">
+            ${renderTopBar()}
+            <div class="min-w-[680px] max-w-4xl mx-auto space-y-3">
+              <!-- Fila Ventana (345 - 354) -->
+              <div class="grid grid-cols-10 gap-0 max-w-2xl mx-auto">
+                ${P4_LAYOUT.windowRow.map(n => renderArchCell(n, 'h-6')).join('')}
+              </div>
+
+              <div class="grid grid-cols-12 gap-3 items-start">
+                <!-- Columna 1 (272..258) -->
+                <div class="col-span-2 flex flex-col">
+                  ${P4_LAYOUT.col1.map(n => renderArchCell(n, 'h-6')).join('')}
+                </div>
+
+                <!-- Columna 2 (273..287 / 303..289 + 288) -->
+                <div class="col-span-4 flex flex-col">
+                  <div class="grid grid-cols-2 gap-0">
+                    <div class="flex flex-col">
+                      ${P4_LAYOUT.col2Left.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                    <div class="flex flex-col">
+                      ${P4_LAYOUT.col2Right.map(n => renderArchCell(n, 'h-6')).join('')}
+                    </div>
+                  </div>
+                  ${renderArchCell(P4_LAYOUT.col2BottomSeat, 'h-6')}
+                </div>
+
+                <!-- Columna 3 (305..324 / 344..325) -->
+                <div class="col-span-4 grid grid-cols-2 gap-0">
+                  <div class="flex flex-col">
+                    ${P4_LAYOUT.col3Left.map(n => renderArchCell(n, 'h-6')).join('')}
+                  </div>
+                  <div class="flex flex-col">
+                    ${P4_LAYOUT.col3Right.map(n => renderArchCell(n, 'h-6')).join('')}
+                  </div>
+                </div>
+
+                <!-- Columna 4 (355..373) -->
+                <div class="col-span-2 flex flex-col">
+                  ${P4_LAYOUT.col4.map(n => renderArchCell(n, 'h-6')).join('')}
+                </div>
+              </div>
+              ${renderEntranceDoor()}
+            </div>
+            ${renderLegendBar()}
+          </div>
+        `;
+      }
+    }
+
+    function handleDragStart(e, seatId) {
+      draggedSeatId = seatId;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', seatId);
+      e.currentTarget.classList.add('seat-dragging');
+    }
+
+    function handleDragEnd(e) {
+      e.currentTarget.classList.remove('seat-dragging');
+      document.querySelectorAll('.seat-drag-over').forEach(el => el.classList.remove('seat-drag-over'));
+    }
+
+    function handleSeatDragOver(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('seat-drag-over');
+    }
+
+    function handleSeatDragLeave(e) {
+      e.currentTarget.classList.remove('seat-drag-over');
+    }
+
+    function handleSeatDrop(e, targetSeatId) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('seat-drag-over');
+      if (!draggedSeatId || draggedSeatId === targetSeatId) return;
+
+      const sourceSeat = buildingData.seats.find(s => s.id === draggedSeatId);
+      const targetSeat = buildingData.seats.find(s => s.id === targetSeatId);
+      draggedSeatId = null;
+      if (!sourceSeat || !targetSeat) return;
+
+      const tmpStatus = targetSeat.status;
+      const tmpCampaign = targetSeat.campaign;
+      const tmpColor = targetSeat.colorKey;
+      const tmpCampaign2 = targetSeat.campaign2;
+      const tmpColor2 = targetSeat.colorKey2;
+
+      targetSeat.status = sourceSeat.status;
+      targetSeat.campaign = sourceSeat.campaign;
+      targetSeat.colorKey = sourceSeat.colorKey;
+      targetSeat.campaign2 = sourceSeat.campaign2;
+      targetSeat.colorKey2 = sourceSeat.colorKey2;
+
+      sourceSeat.status = tmpStatus;
+      sourceSeat.campaign = tmpCampaign;
+      sourceSeat.colorKey = tmpColor;
+      sourceSeat.campaign2 = tmpCampaign2;
+      sourceSeat.colorKey2 = tmpColor2;
+
+      saveBuildingData();
+      updateGlobalStats();
+      syncCampaignFilters();
+      renderFloorPlan();
+      showToast(`Asignación intercambiada entre #${sourceSeat.code} y #${targetSeat.code}`);
+    }
+
+    function openSmartAssignModal() {
+      const modal = document.getElementById('smart-assign-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      computeSmartSuggestions();
+    }
+
+    function closeSmartAssignModal() {
+      const modal = document.getElementById('smart-assign-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function computeSmartSuggestions() {
+      const listEl = document.getElementById('smart-suggestions-list');
+      const count = Math.max(1, Math.min(80, parseInt(document.getElementById('smart-seat-count')?.value || '6', 10)));
+      const campName = (document.getElementById('smart-campaign-name')?.value || '').trim();
+      const floorPref = document.getElementById('smart-floor-pref')?.value || 'all';
+
+      const targetFloors = buildingData.floors.filter(f => f.id !== 'piso-1' && (floorPref === 'all' || f.id === floorPref));
+      const ranked = targetFloors.map(floor => {
+        const freeSeats = buildingData.seats
+          .filter(s => s.floorId === floor.id && !s.isAdmin && !s.isSupervisorSlot && !s.isDuplicate && s.status === 'disponible')
+          .sort((a, b) => a.slotNumber - b.slotNumber);
+
+        const block = freeSeats.slice(0, count);
+        let score = block.length >= count ? 100 : block.length * 10;
+        const hasSameCampaign = campName && buildingData.seats.some(s => s.floorId === floor.id && (s.campaign === campName || s.campaign2 === campName));
+        if (hasSameCampaign) score += 50;
+
+        for (let i = 1; i < block.length; i++) {
+          if (block[i].slotNumber === block[i - 1].slotNumber + 1) score += 5;
+        }
+
+        return { floor, block, freeCount: freeSeats.length, score };
+      }).sort((a, b) => b.score - a.score);
+
+      listEl.innerHTML = ranked.map(item => {
+        const idsStr = item.block.map(s => s.id).join(',');
+        const numsPreview = item.block.map(s => s.code).join(', ') || 'Sin puestos libres';
+        return `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-extrabold text-slate-900">${escapeHTML(item.floor.name)}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${item.block.length >= count ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                  ${item.block.length}/${count} libres
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-600 truncate mt-0.5">Puestos: <strong>${escapeHTML(numsPreview)}</strong></p>
+            </div>
+            <button
+              type="button"
+              ${item.block.length === 0 ? 'disabled' : ''}
+              onclick="applySmartSuggestion('${item.floor.id}', '${idsStr}')"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white shrink-0 cursor-pointer"
+            >
+              Aplicar Aquí
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function applySmartSuggestion(floorId, seatIdsCsv) {
+      if (!seatIdsCsv) return;
+      const campName = (document.getElementById('smart-campaign-name')?.value || '').trim() || 'Campaña Asignada';
+      const colorKey = document.getElementById('smart-campaign-color')?.value || 'green';
+      const ids = seatIdsCsv.split(',').filter(Boolean);
+
+      ids.forEach(id => {
+        const seat = buildingData.seats.find(s => s.id === id);
+        if (seat) {
+          seat.status = 'ocupado';
+          seat.campaign = campName;
+          seat.colorKey = colorKey;
+          seat.campaign2 = '';
+        }
+      });
+
+      activeFloorId = floorId;
+      saveBuildingData();
+      updateGlobalStats();
+      syncCampaignFilters();
+      renderFloorTabs();
+      renderFloorPlan();
+      closeSmartAssignModal();
+      showToast(`${ids.length} puestos asignados a "${campName}"`);
+    }
+
+    function renderColorPickers(selectedKey1, selectedKey2) {
+      const p1 = document.getElementById('modal-color-picker');
+      const p2 = document.getElementById('modal-color-picker-2');
+      const h1 = document.getElementById('modal-seat-color');
+      const h2 = document.getElementById('modal-seat-color-2');
+      if (h1) h1.value = selectedKey1 || 'green';
+      if (h2) h2.value = selectedKey2 || 'sky';
+
+      if (p1) {
+        p1.innerHTML = COLOR_PALETTE.map(c => `
+          <button
+            type="button"
+            onclick="selectModalColor(1, '${c.key}')"
+            title="${escapeHTML(c.label)}"
+            style="background-color: ${c.hex};"
+            class="h-7 rounded-lg border-2 transition cursor-pointer ${(selectedKey1 || 'green') === c.key ? 'border-slate-950 scale-105 ring-2 ring-slate-900/30' : 'border-slate-300'}"
+          ></button>
+        `).join('');
+      }
+      if (p2) {
+        p2.innerHTML = COLOR_PALETTE.map(c => `
+          <button
+            type="button"
+            onclick="selectModalColor(2, '${c.key}')"
+            title="${escapeHTML(c.label)}"
+            style="background-color: ${c.hex};"
+            class="h-7 rounded-lg border-2 transition cursor-pointer ${(selectedKey2 || 'sky') === c.key ? 'border-slate-950 scale-105 ring-2 ring-slate-900/30' : 'border-slate-300'}"
+          ></button>
+        `).join('');
+      }
+    }
+
+    function selectModalColor(slotIdx, key) {
+      const c1 = slotIdx === 1 ? key : (document.getElementById('modal-seat-color')?.value || 'green');
+      const c2 = slotIdx === 2 ? key : (document.getElementById('modal-seat-color-2')?.value || 'sky');
+      renderColorPickers(c1, c2);
+    }
+
+    function toggleSeatModalFields() {
+      const status = document.getElementById('modal-seat-status')?.value || 'disponible';
+      const campBlock = document.getElementById('modal-campaign-block');
+      const sharedBlock = document.getElementById('modal-shared-block');
+      const campLabel = document.getElementById('modal-campaign-label');
+
+      if (!campBlock || !sharedBlock) return;
+      if (status === 'disponible') {
+        campBlock.classList.add('hidden');
+        sharedBlock.classList.add('hidden');
+      } else if (status === 'compartido') {
+        campBlock.classList.remove('hidden');
+        sharedBlock.classList.remove('hidden');
+        if (campLabel) campLabel.textContent = 'Campaña / Turno 1';
+      } else {
+        campBlock.classList.remove('hidden');
+        sharedBlock.classList.add('hidden');
+        if (campLabel) campLabel.textContent = status === 'novedad' ? 'Detalle de la Novedad' : 'Campaña / Proyecto';
+      }
+    }
+
+    function openSeatModal(seatId) {
+      const seat = buildingData.seats.find(s => s.id === seatId);
+      if (!seat) return;
+      selectedSeatId = seatId;
+
+      const titleEl = document.getElementById('modal-seat-title');
+      const subEl = document.getElementById('modal-seat-subtitle');
+      const statusEl = document.getElementById('modal-seat-status');
+      const camp1El = document.getElementById('modal-seat-campaign');
+      const camp2El = document.getElementById('modal-seat-campaign-2');
+
+      const floor = buildingData.floors.find(f => f.id === seat.floorId);
+      const isPureSupPlaceholder = seat.isSupervisorSlot && seat.slotNumber >= 900;
+      if (titleEl) {
+        titleEl.textContent = isPureSupPlaceholder
+          ? 'Posición de Supervisor'
+          : `Puesto #${seat.code}${seat.isSupervisorSlot ? ' (Supervisor)' : ''}`;
+      }
+      if (subEl) subEl.textContent = `${floor ? floor.name : seat.floorId} • ${seat.equipment}`;
+
+      if (statusEl) {
+        statusEl.value = seat.status === 'disponible' && seat.isSupervisorSlot ? 'supervisor' : seat.status;
+      }
+      if (camp1El) camp1El.value = seat.campaign || '';
+      if (camp2El) camp2El.value = seat.campaign2 || '';
+
+      renderColorPickers(seat.colorKey || 'green', seat.colorKey2 || 'sky');
+      toggleSeatModalFields();
+
+      const modal = document.getElementById('seat-modal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeSeatModal() {
+      selectedSeatId = null;
+      const modal = document.getElementById('seat-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function saveSeatModal() {
+      if (!selectedSeatId) return;
+      const seat = buildingData.seats.find(s => s.id === selectedSeatId);
+      if (!seat) return;
+
+      const status = document.getElementById('modal-seat-status')?.value || 'disponible';
+      const camp1 = (document.getElementById('modal-seat-campaign')?.value || '').trim();
+      const color1 = document.getElementById('modal-seat-color')?.value || 'green';
+      const camp2 = (document.getElementById('modal-seat-campaign-2')?.value || '').trim();
+      const color2 = document.getElementById('modal-seat-color-2')?.value || 'sky';
+
+      seat.status = status;
+      if (status === 'disponible') {
+        seat.campaign = '';
+        seat.campaign2 = '';
+      } else if (status === 'compartido') {
+        seat.campaign = camp1 || 'Turno 1';
+        seat.colorKey = color1;
+        seat.campaign2 = camp2 || 'Turno 2';
+        seat.colorKey2 = color2;
+      } else {
+        seat.campaign = camp1;
+        seat.colorKey = color1;
+        seat.campaign2 = '';
+      }
+
+      saveBuildingData();
+      updateGlobalStats();
+      syncCampaignFilters();
+      renderFloorTabs();
+      renderFloorPlan();
+      closeSeatModal();
+      showToast(seat.isSupervisorSlot ? 'Posición de Supervisor actualizada' : `Puesto #${seat.code} actualizado`);
+    }
+
+    function clearSeatModal() {
+      if (!selectedSeatId) return;
+      const seat = buildingData.seats.find(s => s.id === selectedSeatId);
+      if (!seat) return;
+
+      seat.status = 'disponible';
+      seat.campaign = '';
+      seat.campaign2 = '';
+      seat.colorKey = 'green';
+      seat.colorKey2 = 'sky';
+
+      saveBuildingData();
+      updateGlobalStats();
+      syncCampaignFilters();
+      renderFloorTabs();
+      renderFloorPlan();
+      closeSeatModal();
+      showToast(seat.isSupervisorSlot ? 'Posición liberada (en blanco)' : `Puesto #${seat.code} liberado`);
+    }
+
+    function openResetConfirm() {
+      const m = document.getElementById('reset-confirm-modal');
+      if (m) {
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      }
+    }
+
+    function closeResetConfirm() {
+      const m = document.getElementById('reset-confirm-modal');
+      if (m) {
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+    }
+
+    function confirmResetFloorMap() {
+      localStorage.removeItem(STORAGE_KEY);
+      buildingData = createInitialBuildingData();
+      updateGlobalStats();
+      syncCampaignFilters();
+      renderFloorTabs();
+      renderFloorPlan();
+      closeResetConfirm();
+      showToast('Plano restaurado a estado inicial (todos libres)');
+    }
+
+    function exportFloorExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Librería Excel no disponible');
+        return;
+      }
+      validateDuplicateSeats();
+      const wb = XLSX.utils.book_new();
+      const dateStr = new Date().toISOString().slice(0, 10);
+
+      const thinBorder = {
+        top: { style: 'thin', color: { rgb: '0F172A' } },
+        bottom: { style: 'thin', color: { rgb: '0F172A' } },
+        left: { style: 'thin', color: { rgb: '0F172A' } },
+        right: { style: 'thin', color: { rgb: '0F172A' } }
+      };
+
+      const bannerStyle = {
+        font: { name: 'Calibri', sz: 12, bold: true, color: { rgb: 'FFFFFF' } },
+        fill: { fgColor: { rgb: '0F172A' } },
+        alignment: { vertical: 'center', horizontal: 'left' },
+        border: thinBorder
+      };
+
+      const subBannerStyle = {
+        font: { name: 'Calibri', sz: 10, italic: true, color: { rgb: 'E2E8F0' } },
+        fill: { fgColor: { rgb: '1E3A8A' } },
+        alignment: { vertical: 'center', horizontal: 'left' },
+        border: thinBorder
+      };
+
+      const tableHeaderStyle = {
+        font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
+        fill: { fgColor: { rgb: '0F172A' } },
+        alignment: { vertical: 'center', horizontal: 'center', wrapText: true },
+        border: thinBorder
+      };
+
+      const doorStyle = {
+        font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '0F172A' } },
+        fill: { fgColor: { rgb: 'E2E8F0' } },
+        alignment: { vertical: 'center', horizontal: 'center' },
+        border: thinBorder
+      };
+
+      const getSeatExcelStyle = (seat) => {
+        if (!seat) {
+          return {
+            font: { name: 'Calibri', sz: 9, color: { rgb: '64748B' } },
+            fill: { fgColor: { rgb: 'F1F5F9' } },
+            alignment: { vertical: 'center', horizontal: 'center', wrapText: true },
+            border: thinBorder
+          };
+        }
+        let fillHex = 'FFFFFF';
+        let fontHex = '0F172A';
+        if (seat.status === 'supervisor') {
+          fillHex = '1F4E78';
+          fontHex = 'FFFFFF';
+        } else if (seat.status === 'ocupado' || seat.status === 'compartido') {
+          const c = COLOR_MAP[seat.colorKey] || COLOR_MAP.green;
+          fillHex = c.hex.replace('#', '');
+          fontHex = '0F172A';
+        } else if (seat.status === 'novedad') {
+          fillHex = 'FCD34D';
+          fontHex = '78350F';
+        }
+        return {
+          font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: fontHex } },
+          fill: { fgColor: { rgb: fillHex } },
+          alignment: { vertical: 'center', horizontal: 'center', wrapText: true },
+          border: thinBorder
+        };
+      };
+
+      const formatSeatExcelText = (seat) => {
+        if (!seat) return '';
+        const isPureSupPlaceholder = seat.isSupervisorSlot && seat.slotNumber >= 900;
+        const isSupAssigned = seat.status === 'supervisor';
+        if (isSupAssigned) {
+          return seat.campaign ? `SUPERVISOR\n${seat.campaign}` : 'SUPERVISOR';
+        }
+        if (seat.status === 'ocupado') {
+          return seat.campaign ? `${isPureSupPlaceholder ? '' : seat.code + '\n'}${seat.campaign}` : (isPureSupPlaceholder ? '' : seat.code);
+        }
+        if (seat.status === 'compartido') {
+          const c1 = seat.campaign || 'T1';
+          const c2 = seat.campaign2 || 'T2';
+          return `${isPureSupPlaceholder ? '½' : seat.code + ' (½)'}\n${c1} / ${c2}`;
+        }
+        if (seat.status === 'novedad') {
+          return `${isPureSupPlaceholder ? '' : seat.code + '\n'}${seat.campaign || 'NOVEDAD'}`;
+        }
+        return isPureSupPlaceholder ? '' : String(seat.code);
+      };
+
+      const computeCampaignFloorBreakdown = () => {
+        const floorIds = ['piso-2', 'piso-2-cerr', 'piso-3', 'piso-4'];
+        const map = new Map();
+
+        buildingData.seats.forEach(seat => {
+          if (seat.isAdmin || seat.floorId === 'piso-1' || seat.isSupervisorSlot || seat.isDuplicate) return;
+          if (!floorIds.includes(seat.floorId)) return;
+
+          const register = (rawName, colorKey, isShared) => {
+            const name = (rawName || 'Sin nombre').trim() || 'Sin nombre';
+            if (!map.has(name)) {
+              map.set(name, {
+                name,
+                colorKey: colorKey || 'green',
+                byFloor: { 'piso-2': 0, 'piso-2-cerr': 0, 'piso-3': 0, 'piso-4': 0 },
+                sharedTotal: 0,
+                total: 0
+              });
+            }
+            const entry = map.get(name);
+            entry.byFloor[seat.floorId] = (entry.byFloor[seat.floorId] || 0) + 1;
+            entry.total += 1;
+            if (isShared) entry.sharedTotal += 1;
+          };
+
+          if (seat.status === 'ocupado') {
+            register(seat.campaign, seat.colorKey, false);
+          } else if (seat.status === 'compartido') {
+            const c1 = (seat.campaign || 'Turno 1').trim() || 'Turno 1';
+            const c2 = (seat.campaign2 || 'Turno 2').trim() || 'Turno 2';
+            register(c1, seat.colorKey, true);
+            if (c2 !== c1) {
+              register(c2, seat.colorKey2, true);
+            }
+          }
+        });
+
+        return Array.from(map.values()).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+      };
+
+      const campaignBreakdown = computeCampaignFloorBreakdown();
+
+      const buildVisualFloorSheet = (floorId, title, maxCols, maxDataRows, plotFn) => {
+        const floorSeats = buildingData.seats.filter(s => s.floorId === floorId);
+        const seatByNum = new Map(floorSeats.map(s => [s.slotNumber, s]));
+        const opSeats = floorSeats.filter(s => !s.isAdmin && !s.isSupervisorSlot);
+        const occ = opSeats.filter(s => s.status === 'ocupado' || s.status === 'compartido').length;
+        const free = opSeats.filter(s => s.status === 'disponible').length;
+
+        const floorCampaigns = campaignBreakdown
+          .filter(c => (c.byFloor[floorId] || 0) > 0)
+          .sort((a, b) => (b.byFloor[floorId] || 0) - (a.byFloor[floorId] || 0));
+
+        const extraSummaryRows = floorCampaigns.length > 0 ? floorCampaigns.length + 3 : 2;
+        const grid = Array.from({ length: maxDataRows + 6 + extraSummaryRows }, () => Array(maxCols).fill(''));
+        const cellStyles = {};
+
+        grid[0][0] = `PW BPM — ${title}`;
+        grid[1][0] = `Fecha corte: ${dateStr} | Ocupados/Compartidos: ${occ} | Libres: ${free} | Total puestos operativos: ${opSeats.length}`;
+
+        const placeSeat = (rIdx, cIdx, slotNum) => {
+          const seat = seatByNum.get(slotNum);
+          grid[rIdx][cIdx] = formatSeatExcelText(seat);
+          cellStyles[`${rIdx},${cIdx}`] = getSeatExcelStyle(seat);
+        };
+
+        plotFn(placeSeat, grid, cellStyles);
+
+        const legRow = maxDataRows + 4;
+        grid[legRow][0] = 'LEYENDA:';
+        grid[legRow][1] = 'Libre (Blanco)';
+        cellStyles[`${legRow},1`] = { font: { name: 'Calibri', sz: 9, bold: true }, fill: { fgColor: { rgb: 'FFFFFF' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: thinBorder };
+        grid[legRow][2] = 'Ocupado (1 Campaña)';
+        cellStyles[`${legRow},2`] = { font: { name: 'Calibri', sz: 9, bold: true }, fill: { fgColor: { rgb: '92D050' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: thinBorder };
+        grid[legRow][3] = 'Compartido (½ - 2 Campañas)';
+        cellStyles[`${legRow},3`] = { font: { name: 'Calibri', sz: 9, bold: true }, fill: { fgColor: { rgb: '7DD3FC' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: thinBorder };
+        grid[legRow][4] = 'SUPERVISOR';
+        cellStyles[`${legRow},4`] = { font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1F4E78' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: thinBorder };
+        grid[legRow][5] = 'Novedad de puesto';
+        cellStyles[`${legRow},5`] = { font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '78350F' } }, fill: { fgColor: { rgb: 'FCD34D' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: thinBorder };
+
+        // Tabla de puestos por campaña dentro de la hoja del piso
+        const sumStartRow = legRow + 2;
+        grid[sumStartRow][0] = 'CAMPAÑA EN ESTE PISO';
+        grid[sumStartRow][1] = 'PUESTOS OCUPADOS';
+        cellStyles[`${sumStartRow},0`] = tableHeaderStyle;
+        cellStyles[`${sumStartRow},1`] = tableHeaderStyle;
+
+        if (floorCampaigns.length === 0) {
+          grid[sumStartRow + 1][0] = 'Sin campañas asignadas en este piso';
+          grid[sumStartRow + 1][1] = 0;
+          cellStyles[`${sumStartRow + 1},0`] = { font: { name: 'Calibri', sz: 9, italic: true, color: { rgb: '475569' } }, fill: { fgColor: { rgb: 'F8FAFC' } }, alignment: { horizontal: 'left', vertical: 'center' }, border: thinBorder };
+          cellStyles[`${sumStartRow + 1},1`] = { font: { name: 'Calibri', sz: 9, bold: true }, fill: { fgColor: { rgb: 'F8FAFC' } }, alignment: { horizontal: 'center', vertical: 'center' }, border: thinBorder };
+        } else {
+          floorCampaigns.forEach((camp, idx) => {
+            const r = sumStartRow + 1 + idx;
+            const cObj = COLOR_MAP[camp.colorKey] || COLOR_MAP.green;
+            grid[r][0] = camp.name;
+            grid[r][1] = camp.byFloor[floorId] || 0;
+            cellStyles[`${r},0`] = {
+              font: { name: 'Calibri', sz: 9, bold: true, color: { rgb: '0F172A' } },
+              fill: { fgColor: { rgb: cObj.hex.replace('#', '') } },
+              alignment: { horizontal: 'left', vertical: 'center' },
+              border: thinBorder
+            };
+            cellStyles[`${r},1`] = {
+              font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: '0F172A' } },
+              fill: { fgColor: { rgb: 'F8FAFC' } },
+              alignment: { horizontal: 'center', vertical: 'center' },
+              border: thinBorder
+            };
+          });
+        }
+
+        const ws = XLSX.utils.aoa_to_sheet(grid);
+        ws['!merges'] = [
+          { s: { r: 0, c: 0 }, e: { r: 0, c: maxCols - 1 } },
+          { s: { r: 1, c: 0 }, e: { r: 1, c: maxCols - 1 } }
+        ];
+
+        for (let c = 0; c < maxCols; c++) {
+          const a0 = XLSX.utils.encode_cell({ r: 0, c });
+          const a1 = XLSX.utils.encode_cell({ r: 1, c });
+          if (!ws[a0]) ws[a0] = { t: 's', v: '' };
+          if (!ws[a1]) ws[a1] = { t: 's', v: '' };
+          ws[a0].s = bannerStyle;
+          ws[a1].s = subBannerStyle;
+        }
+
+        Object.entries(cellStyles).forEach(([key, st]) => {
+          const [r, c] = key.split(',').map(Number);
+          const addr = XLSX.utils.encode_cell({ r, c });
+          if (!ws[addr]) ws[addr] = { t: 's', v: '' };
+          ws[addr].s = st;
+        });
+
+        ws['!cols'] = Array.from({ length: maxCols }, () => ({ wch: 16 }));
+        const rowHeights = [{ hpt: 24 }, { hpt: 18 }, { hpt: 10 }];
+        for (let r = 3; r < grid.length; r++) {
+          rowHeights.push({ hpt: 26 });
+        }
+        ws['!rows'] = rowHeights;
+        return ws;
+      };
+
+      // 1. HOJA PISO 1
+      const p1Rows = [
+        ['PW BPM — PISO 1: ÁREAS ADMINISTRATIVAS & SALAS', '', ''],
+        [`Fecha de corte: ${dateStr} | Distribución Institucional (Sin puestos operativos)`, '', ''],
+        [],
+        ['Zona / Bloque', 'Espacio / Dependencia', 'Descripción Operativa'],
+        ['Bloque 1 — Ingreso', 'Recepción, Cafetería & Lockers', 'Zona de ingreso biométrico y bienestar de colaboradores.'],
+        ['Bloque 2 — Formación', 'Salas de Capacitación 1 y 2', 'Espacios exclusivos para entrenamiento inicial, certificación y refuerzos operativos.'],
+        ['Bloque 3 — Soporte', 'Gerencia, TI, Datacenter & Enfermería', 'Cuarto técnico de telecomunicaciones, soporte en sitio y oficinas administrativas.']
+      ];
+      const wsP1 = XLSX.utils.aoa_to_sheet(p1Rows);
+      wsP1['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 2 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 2 } }
+      ];
+      for (let c = 0; c < 3; c++) {
+        wsP1[XLSX.utils.encode_cell({ r: 0, c })].s = bannerStyle;
+        wsP1[XLSX.utils.encode_cell({ r: 1, c })].s = subBannerStyle;
+        wsP1[XLSX.utils.encode_cell({ r: 3, c })].s = tableHeaderStyle;
+      }
+      for (let r = 4; r <= 6; r++) {
+        for (let c = 0; c < 3; c++) {
+          wsP1[XLSX.utils.encode_cell({ r, c })].s = {
+            font: { name: 'Calibri', sz: 10, bold: c === 0, color: { rgb: '0F172A' } },
+            fill: { fgColor: { rgb: 'F8FAFC' } },
+            alignment: { vertical: 'center', horizontal: 'left', wrapText: true },
+            border: thinBorder
+          };
+        }
+      }
+      wsP1['!cols'] = [{ wch: 24 }, { wch: 36 }, { wch: 62 }];
+      wsP1['!rows'] = [{ hpt: 24 }, { hpt: 18 }, { hpt: 10 }, { hpt: 22 }, { hpt: 30 }, { hpt: 30 }, { hpt: 30 }];
+      XLSX.utils.book_append_sheet(wb, wsP1, 'Piso 1');
+
+      // 2. HOJA PISO 2 PRINCIPAL
+      const wsP2 = buildVisualFloorSheet('piso-2', 'PISO 2 — PLANO PRINCIPAL', 6, 24, (placeSeat, grid, cellStyles) => {
+        P2_LAYOUT.topRow.forEach((n, idx) => placeSeat(3, idx, n));
+        P2_LAYOUT.col1.forEach((n, idx) => placeSeat(5 + idx, 0, n));
+        placeSeat(5, 1, P2_LAYOUT.col2SupTop);
+        placeSeat(5, 2, P2_LAYOUT.col2SupTop);
+        P2_LAYOUT.col2Left.forEach((n, idx) => placeSeat(6 + idx, 1, n));
+        P2_LAYOUT.col2Right.forEach((n, idx) => placeSeat(6 + idx, 2, n));
+        P2_LAYOUT.col3Left.forEach((n, idx) => placeSeat(5 + idx, 3, n));
+        P2_LAYOUT.col3Right.forEach((n, idx) => placeSeat(5 + idx, 4, n));
+        P2_LAYOUT.col4.forEach((n, idx) => placeSeat(5 + idx, 5, n));
+        grid[26][2] = 'PUERTA / ACCESO';
+        grid[26][3] = 'PUERTA / ACCESO';
+        cellStyles['26,2'] = doorStyle;
+        cellStyles['26,3'] = doorStyle;
+      });
+      XLSX.utils.book_append_sheet(wb, wsP2, 'Piso 2 Principal');
+
+      // 3. HOJA PISO 2 CERRAMIENTO
+      const wsP2Cerr = buildVisualFloorSheet('piso-2-cerr', 'PISO 2 — CERRAMIENTO (374 - 413)', 10, 10, (placeSeat) => {
+        P2_CERR_LAYOUT.col1.forEach((n, idx) => placeSeat(3 + idx, 0, n));
+        placeSeat(3 + P2_CERR_LAYOUT.col1.length, 0, P2_CERR_LAYOUT.col1SupBottom);
+        P2_CERR_LAYOUT.bottomRow.forEach((n, idx) => placeSeat(9, idx, n));
+        P2_CERR_LAYOUT.col2Left.forEach((n, idx) => placeSeat(3 + idx, 5, n));
+        P2_CERR_LAYOUT.col2Right.forEach((n, idx) => placeSeat(3 + idx, 6, n));
+        P2_CERR_LAYOUT.col3Left.forEach((n, idx) => placeSeat(3 + idx, 7, n));
+        P2_CERR_LAYOUT.col3Right.forEach((n, idx) => placeSeat(3 + idx, 8, n));
+        placeSeat(9, 7, P2_CERR_LAYOUT.col3Extra);
+        placeSeat(9, 8, P2_CERR_LAYOUT.col3Extra);
+        P2_CERR_LAYOUT.col4.forEach((n, idx) => placeSeat(3 + idx, 9, n));
+      });
+      XLSX.utils.book_append_sheet(wb, wsP2Cerr, 'Piso 2 Cerramiento');
+
+      // 4. HOJA PISO 3
+      const wsP3 = buildVisualFloorSheet('piso-3', 'PISO 3 — PLANO OPERATIVO (125 - 214)', 6, 17, (placeSeat, grid, cellStyles) => {
+        placeSeat(3, 0, P3_LAYOUT.col1SupTop);
+        P3_LAYOUT.col1.forEach((n, idx) => placeSeat(4 + idx, 0, n));
+        placeSeat(4 + P3_LAYOUT.col1.length, 0, P3_LAYOUT.col1SupBottom);
+
+        placeSeat(3, 1, P3_LAYOUT.col2SupTop);
+        placeSeat(3, 2, P3_LAYOUT.col2SupTop);
+        P3_LAYOUT.col2Left.forEach((n, idx) => placeSeat(4 + idx, 1, n));
+        P3_LAYOUT.col2Right.forEach((n, idx) => placeSeat(4 + idx, 2, n));
+
+        placeSeat(3, 3, P3_LAYOUT.col3SupTop);
+        placeSeat(3, 4, P3_LAYOUT.col3SupTop);
+        P3_LAYOUT.col3Left.forEach((n, idx) => placeSeat(4 + idx, 3, n));
+        P3_LAYOUT.col3Right.forEach((n, idx) => placeSeat(4 + idx, 4, n));
+
+        placeSeat(3, 5, P3_LAYOUT.col4SupTop);
+        P3_LAYOUT.col4.forEach((n, idx) => placeSeat(4 + idx, 5, n));
+        placeSeat(4 + P3_LAYOUT.col4.length, 5, P3_LAYOUT.col4SupBottom);
+
+        grid[18][2] = 'PUERTA / ACCESO';
+        grid[18][3] = 'PUERTA / ACCESO';
+        cellStyles['18,2'] = doorStyle;
+        cellStyles['18,3'] = doorStyle;
+      });
+      XLSX.utils.book_append_sheet(wb, wsP3, 'Piso 3');
+
+      // 5. HOJA PISO 4
+      const wsP4 = buildVisualFloorSheet('piso-4', 'PISO 4 — PLANO OPERATIVO & VENTANA (258 - 373)', 10, 24, (placeSeat, grid, cellStyles) => {
+        P4_LAYOUT.windowRow.forEach((n, idx) => placeSeat(3, idx, n));
+        P4_LAYOUT.col1.forEach((n, idx) => placeSeat(5 + idx, 0, n));
+        P4_LAYOUT.col2Left.forEach((n, idx) => placeSeat(5 + idx, 2, n));
+        P4_LAYOUT.col2Right.forEach((n, idx) => placeSeat(5 + idx, 3, n));
+        placeSeat(20, 2, P4_LAYOUT.col2BottomSeat);
+        placeSeat(20, 3, P4_LAYOUT.col2BottomSeat);
+        P4_LAYOUT.col3Left.forEach((n, idx) => placeSeat(5 + idx, 5, n));
+        P4_LAYOUT.col3Right.forEach((n, idx) => placeSeat(5 + idx, 6, n));
+        P4_LAYOUT.col4.forEach((n, idx) => placeSeat(5 + idx, 8, n));
+        grid[26][4] = 'PUERTA / ACCESO';
+        grid[26][5] = 'PUERTA / ACCESO';
+        cellStyles['26,4'] = doorStyle;
+        cellStyles['26,5'] = doorStyle;
+      });
+      XLSX.utils.book_append_sheet(wb, wsP4, 'Piso 4');
+
+      // 6. HOJA RESUMEN POR CAMPAÑA Y PISO
+      const summaryHeader = [
+        'Campaña / Proyecto',
+        'Piso 2 Principal',
+        'Piso 2 Cerramiento',
+        'Piso 3',
+        'Piso 4',
+        'Incluye Compartidos',
+        'Total Edificio'
+      ];
+      const summaryRows = [
+        ['PW BPM — RESUMEN DE OCUPACIÓN POR CAMPAÑA Y PISO', '', '', '', '', '', ''],
+        [`Fecha de corte: ${dateStr} | Conteo consolidado de puestos por campaña en cada piso`, '', '', '', '', '', ''],
+        [],
+        summaryHeader
+      ];
+
+      if (campaignBreakdown.length === 0) {
+        summaryRows.push(['Sin campañas asignadas actualmente', 0, 0, 0, 0, 0, 0]);
+      } else {
+        campaignBreakdown.forEach(c => {
+          summaryRows.push([
+            c.name,
+            c.byFloor['piso-2'] || 0,
+            c.byFloor['piso-2-cerr'] || 0,
+            c.byFloor['piso-3'] || 0,
+            c.byFloor['piso-4'] || 0,
+            c.sharedTotal || 0,
+            c.total || 0
+          ]);
+        });
+        summaryRows.push([
+          'TOTAL ASIGNACIONES POR PISO',
+          campaignBreakdown.reduce((acc, c) => acc + (c.byFloor['piso-2'] || 0), 0),
+          campaignBreakdown.reduce((acc, c) => acc + (c.byFloor['piso-2-cerr'] || 0), 0),
+          campaignBreakdown.reduce((acc, c) => acc + (c.byFloor['piso-3'] || 0), 0),
+          campaignBreakdown.reduce((acc, c) => acc + (c.byFloor['piso-4'] || 0), 0),
+          campaignBreakdown.reduce((acc, c) => acc + (c.sharedTotal || 0), 0),
+          campaignBreakdown.reduce((acc, c) => acc + (c.total || 0), 0)
+        ]);
+      }
+
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+      wsSummary['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } }
+      ];
+      for (let c = 0; c < 7; c++) {
+        wsSummary[XLSX.utils.encode_cell({ r: 0, c })].s = bannerStyle;
+        wsSummary[XLSX.utils.encode_cell({ r: 1, c })].s = subBannerStyle;
+        wsSummary[XLSX.utils.encode_cell({ r: 3, c })].s = tableHeaderStyle;
+      }
+      for (let r = 4; r < summaryRows.length; r++) {
+        const isTotalRow = campaignBreakdown.length > 0 && r === summaryRows.length - 1;
+        const campItem = !isTotalRow && campaignBreakdown.length > 0 ? campaignBreakdown[r - 4] : null;
+        const campColorHex = campItem ? (COLOR_MAP[campItem.colorKey] || COLOR_MAP.green).hex.replace('#', '') : 'F8FAFC';
+
+        for (let c = 0; c < 7; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          if (!wsSummary[addr]) wsSummary[addr] = { t: 's', v: '' };
+          wsSummary[addr].s = {
+            font: {
+              name: 'Calibri',
+              sz: 10,
+              bold: isTotalRow || c === 0 || c === 6,
+              color: { rgb: isTotalRow ? 'FFFFFF' : '0F172A' }
+            },
+            fill: {
+              fgColor: {
+                rgb: isTotalRow ? '1E3A8A' : (c === 0 && campItem ? campColorHex : 'F8FAFC')
+              }
+            },
+            alignment: {
+              vertical: 'center',
+              horizontal: c === 0 ? 'left' : 'center',
+              wrapText: true
+            },
+            border: thinBorder
+          };
+        }
+      }
+      wsSummary['!cols'] = [{ wch: 30 }, { wch: 18 }, { wch: 20 }, { wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 16 }];
+      wsSummary['!rows'] = [{ hpt: 24 }, { hpt: 18 }, { hpt: 10 }, { hpt: 24 }];
+      XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumen Campañas');
+
+      // 7. HOJA BASE DE DATOS
+      const rows = [['Piso', 'Código Puesto', 'Número', 'Estado', 'Campaña / Proyecto', 'Campaña 2 (Compartido)', 'Color 1', 'Color 2', 'Equipo', 'Validación Duplicado']];
+      buildingData.seats
+        .filter(s => !s.isAdmin && s.floorId !== 'piso-1')
+        .forEach(s => {
+          const floor = buildingData.floors.find(f => f.id === s.floorId);
+          const isSup = s.status === 'supervisor';
+          const isPureSupPlaceholder = s.isSupervisorSlot && s.slotNumber >= 900;
+          const statusLabel = s.status === 'disponible'
+            ? 'Libre'
+            : (isSup ? 'Supervisor' : (s.status === 'compartido' ? 'Compartido' : (s.status === 'ocupado' ? 'Ocupado' : 'Novedad de puesto')));
+          rows.push([
+            floor ? floor.name : s.floorId,
+            isSup ? 'SUPERVISOR' : (isPureSupPlaceholder ? '' : s.code),
+            (isSup || isPureSupPlaceholder) ? '' : s.slotNumber,
+            statusLabel,
+            s.campaign || '',
+            s.status === 'compartido' ? (s.campaign2 || '') : '',
+            s.colorKey || 'green',
+            s.colorKey2 || 'sky',
+            s.equipment || '',
+            s.isDuplicate ? 'REPETIDO' : 'OK'
+          ]);
+        });
+      const wsData = XLSX.utils.aoa_to_sheet(rows);
+      for (let c = 0; c < 10; c++) {
+        wsData[XLSX.utils.encode_cell({ r: 0, c })].s = tableHeaderStyle;
+      }
+      wsData['!cols'] = [{ wch: 30 }, { wch: 16 }, { wch: 12 }, { wch: 18 }, { wch: 28 }, { wch: 28 }, { wch: 12 }, { wch: 12 }, { wch: 20 }, { wch: 20 }];
+      XLSX.utils.book_append_sheet(wb, wsData, 'Base Datos Importable');
+
+      XLSX.writeFile(wb, `Mapa_Edificio_PW_BPM_${dateStr}.xlsx`);
+      showToast('Excel exportado con la distribución exacta de cada piso');
+    }
+
+    function handleFloorExcelImport(event) {
+      const file = event.target.files?.[0];
+      if (!file || typeof XLSX === 'undefined') return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+          let updated = 0;
+          const seenInImport = new Set();
+
+          const targetSheets = wb.SheetNames.includes('Base Datos Importable')
+            ? ['Base Datos Importable']
+            : wb.SheetNames;
+
+          targetSheets.forEach(sheetName => {
+            const ws = wb.Sheets[sheetName];
+            const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            if (!rows || rows.length < 2) return;
+            const header0 = String(rows[0]?.[0] || '').trim().toLowerCase();
+            if (header0 !== 'piso') return;
+
+            for (let r = 1; r < rows.length; r++) {
+              const floorName = String(rows[r]?.[0] || '').trim().toLowerCase();
+              const code = String(rows[r]?.[1] || '').trim();
+              const numVal = String(rows[r]?.[2] || '').trim();
+              const rawSt = String(rows[r]?.[3] || '').trim().toLowerCase();
+              const camp = String(rows[r]?.[4] || '').trim();
+              const camp2 = String(rows[r]?.[5] || '').trim();
+              const col1 = String(rows[r]?.[6] || '').trim();
+              const col2 = String(rows[r]?.[7] || '').trim();
+              if (!code && !numVal) continue;
+
+              const seat = buildingData.seats.find(s => {
+                if (s.isAdmin || s.floorId === 'piso-1') return false;
+                const matchFloor = !floorName || (buildingData.floors.find(f => f.id === s.floorId)?.name.toLowerCase().includes(floorName.split('—')[0].trim()));
+                return matchFloor && (s.code === code || (numVal && String(s.slotNumber) === numVal));
+              });
+
+              if (seat) {
+                if (!seat.isSupervisorSlot && code !== 'SUPERVISOR') {
+                  if (seenInImport.has(seat.code)) {
+                    seat.isDuplicate = true;
+                  } else {
+                    seenInImport.add(seat.code);
+                    seat.isDuplicate = false;
+                  }
+                }
+                if (rawSt.includes('libre') || rawSt === 'disponible') seat.status = 'disponible';
+                else if (rawSt.includes('superv')) seat.status = 'supervisor';
+                else if (rawSt.includes('compart')) seat.status = 'compartido';
+                else if (rawSt.includes('ocupado')) seat.status = 'ocupado';
+                else if (rawSt.includes('novedad') || rawSt.includes('reserv') || rawSt.includes('mant')) seat.status = 'novedad';
+                seat.campaign = camp;
+                seat.campaign2 = seat.status === 'compartido' ? camp2 : '';
+                if (col1 && COLOR_MAP[col1]) seat.colorKey = col1;
+                if (col2 && COLOR_MAP[col2]) seat.colorKey2 = col2;
+                updated++;
+              }
+            }
+          });
+          saveBuildingData();
+          updateGlobalStats();
+          syncCampaignFilters();
+          renderFloorTabs();
+          renderFloorPlan();
+          showToast(`Importación completada: ${updated} posiciones actualizadas`);
+        } catch (err) {
+          showToast('Error al leer el archivo Excel');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadBuildingData();
+      updateGlobalStats();
+      syncCampaignFilters();
+      renderFloorTabs();
+      renderFloorPlan();
+    });
+  </script>
+  <script>
+    const BPM_APP_PASSWORD = 'Exacto';
+    const BPM_UNLOCK_KEY = 'pw_bpm_map_unlocked';
+
+    function unlockApplication(event) {
+      event.preventDefault();
+      const passwordInput = document.getElementById('login-password');
+      const error = document.getElementById('login-error');
+      const overlay = document.getElementById('login-overlay');
+      if (!passwordInput || !error || !overlay) return;
+
+      if (passwordInput.value === BPM_APP_PASSWORD) {
+        sessionStorage.setItem(BPM_UNLOCK_KEY, 'true');
+        overlay.classList.add('hidden');
+        passwordInput.value = '';
+        error.classList.add('hidden');
+      } else {
+        error.classList.remove('hidden');
+        passwordInput.select();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const overlay = document.getElementById('login-overlay');
+      if (overlay && sessionStorage.getItem(BPM_UNLOCK_KEY) === 'true') {
+        overlay.classList.add('hidden');
+      }
+      const passwordInput = document.getElementById('login-password');
+      if (passwordInput) passwordInput.focus();
+    });
+  </script>
+</body>
+</html>
