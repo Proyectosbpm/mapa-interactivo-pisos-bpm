@@ -10,6 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <style>
     body {
       font-family: 'Inter', sans-serif;
@@ -405,6 +406,9 @@
 
   <script>
     const STORAGE_KEY = 'pw_bpm_building_map_v5';
+    const MAP_STATE_ID = 'pw_bpm_main';
+    const SUPABASE_URL = 'https://zaazlqxpmrbvnozhwfiz.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_w7bAbEv3egYPUiVvuoyMww_g82XwTDQ';
 
     const COLOR_PALETTE = [
       { key: 'green', label: 'Verde Operación', hex: '#92D050', text: '#0F172A' },
@@ -550,8 +554,14 @@
     let activeFloorId = 'piso-2';
     let selectedSeatId = null;
     let draggedSeatId = null;
+    let sharedMapClient = null;
+    let sharedSaveTimer = null;
 
-    function loadBuildingData() {
+    if (window.supabase && SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY) {
+      sharedMapClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    }
+
+    async function loadBuildingData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -575,6 +585,40 @@
       } catch (e) {
         console.warn('No se pudo cargar estado guardado:', e);
       }
+
+      if (sharedMapClient) {
+        try {
+          const { data, error } = await sharedMapClient
+            .from('pw_bpm_map_state')
+            .select('data')
+            .eq('id', MAP_STATE_ID)
+            .maybeSingle();
+          if (!error && data?.data && Array.isArray(data.data.seats)) {
+            const fresh = createInitialBuildingData();
+            const savedMap = new Map(data.data.seats.map(s => [s.id, s]));
+            fresh.seats.forEach(seat => {
+              const prev = savedMap.get(seat.id);
+              if (prev) {
+                seat.status = prev.status || 'disponible';
+                seat.campaign = prev.campaign || '';
+                seat.colorKey = prev.colorKey || 'green';
+                seat.campaign2 = prev.campaign2 || '';
+                seat.colorKey2 = prev.colorKey2 || 'sky';
+              }
+            });
+            buildingData = fresh;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(buildingData));
+            updateGlobalStats();
+            syncCampaignFilters();
+            renderFloorTabs();
+            renderFloorPlan();
+          } else if (error) {
+            console.warn('No se pudo cargar el estado compartido:', error);
+          }
+        } catch (e) {
+          console.warn('No se pudo conectar al estado compartido:', e);
+        }
+      }
       validateDuplicateSeats();
     }
 
@@ -583,6 +627,23 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(buildingData));
       } catch (e) {
         console.warn('No se pudo guardar localmente:', e);
+      }
+
+      if (sharedMapClient) {
+        clearTimeout(sharedSaveTimer);
+        sharedSaveTimer = setTimeout(async () => {
+          const { error } = await sharedMapClient
+            .from('pw_bpm_map_state')
+            .upsert(
+              {
+                id: MAP_STATE_ID,
+                data: buildingData,
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: 'id' }
+            );
+          if (error) console.warn('No se pudo guardar el estado compartido:', error);
+        }, 500);
       }
     }
 
@@ -1468,6 +1529,7 @@
     function confirmResetFloorMap() {
       localStorage.removeItem(STORAGE_KEY);
       buildingData = createInitialBuildingData();
+      saveBuildingData();
       updateGlobalStats();
       syncCampaignFilters();
       renderFloorTabs();
